@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/shared/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { Suspense } from "react";
+import { CustomerRequestsView } from "@/components/customer/customer-requests-view";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const metadata: Metadata = {
   title: "Customer Dashboard",
@@ -8,16 +9,20 @@ export const metadata: Metadata = {
 
 export default function CustomerDashboardPage() {
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="My Service Requests"
-        description="Track submitted tickets, monitor assigned technicians, and manage pending requests."
-      />
-      <Card>
-        <CardContent className="p-6 text-sm text-[#525E70]">
-          Initializing customer service request workspace...
-        </CardContent>
-      </Card>
-    </div>
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <Skeleton className="h-10 w-64" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-24 rounded-xl" />
+            ))}
+          </div>
+          <Skeleton className="h-80 rounded-xl" />
+        </div>
+      }
+    >
+      <CustomerRequestsView />
+    </Suspense>
   );
 }
