@@ -19,14 +19,15 @@ import { LOCKED_DEMO_EMAILS } from "@/lib/constants";
 import { changePasswordSchema, updateProfileSchema } from "@/lib/validations";
 import type { User } from "@/types/api";
 
-type ProfileValues = z.infer<typeof updateProfileSchema>;
+type ProfileInput = z.input<typeof updateProfileSchema>;
+type ProfileOutput = z.output<typeof updateProfileSchema>;
 type PasswordValues = z.infer<typeof changePasswordSchema>;
 
 export function CustomerProfileView() {
   const queryClient = useQueryClient();
   const { data: user, isLoading } = useAuthUser();
 
-  const profileForm = useForm<ProfileValues>({
+  const profileForm = useForm<ProfileInput, unknown, ProfileOutput>({
     resolver: zodResolver(updateProfileSchema),
     defaultValues: { name: "", phone: "", address: "" },
   });
@@ -47,7 +48,7 @@ export function CustomerProfileView() {
   }, [user, profileForm]);
 
   const updateMutation = useMutation({
-    mutationFn: (values: ProfileValues) =>
+    mutationFn: (values: ProfileOutput) =>
       apiFetch<User>("/users/me", {
         method: "PATCH",
         body: {
