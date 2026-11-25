@@ -29,7 +29,11 @@ import { useAuthUser } from "@/hooks/use-auth-user";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import { apiFetch, ApiRequestError } from "@/lib/api-client";
 import { formatDate } from "@/lib/utils";
-import type { WorkOrder, WorkOrderStatus } from "@/types/api";
+import {
+  type ApiResponse,
+  type WorkOrder,
+  type WorkOrderStatus,
+} from "@/types/api";
 
 export function ProviderWorkOrdersView() {
   const queryClient = useQueryClient();
@@ -47,8 +51,10 @@ export function ProviderWorkOrdersView() {
   if (status !== "ALL") queryParams.set("status", status);
   if (scheduledDate) queryParams.set("scheduledDate", scheduledDate);
 
+  const queryKey = ["provider-work-orders", queryParams.toString()];
+
   const workOrdersQuery = useQuery({
-    queryKey: ["provider-work-orders", queryParams.toString()],
+    queryKey,
     queryFn: () =>
       apiFetch<WorkOrder[]>(`/work-orders/my-assigned?${queryParams.toString()}`),
   });
@@ -65,19 +71,39 @@ export function ProviderWorkOrdersView() {
         method: "PATCH",
         body: { status: nextStatus },
       }),
-    onSuccess: () => {
-      toast.success("Work order status updated");
-      queryClient.invalidateQueries({ queryKey: ["provider-work-orders"] });
-      queryClient.invalidateQueries({
-        queryKey: ["provider-work-orders-summary"],
-      });
+    onMutate: async ({ id, nextStatus }) => {
+      await queryClient.cancelQueries({ queryKey: ["provider-work-orders"] });
+      const previousList =
+        queryClient.getQueryData<ApiResponse<WorkOrder[]>>(queryKey);
+
+      if (previousList) {
+        queryClient.setQueryData<ApiResponse<WorkOrder[]>>(queryKey, {
+          ...previousList,
+          data: previousList.data.map((item) =>
+            item.id === id ? { ...item, status: nextStatus } : item,
+          ),
+        });
+      }
+      return { previousList };
     },
-    onError: (err) => {
+    onSuccess: (_res, vars) => {
+      toast.success(`Work order updated to ${vars.nextStatus.replace("_", " ")}`);
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.previousList) {
+        queryClient.setQueryData(queryKey, ctx.previousList);
+      }
       toast.error(
         err instanceof ApiRequestError
           ? err.message
           : "Unable to update job status",
       );
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["provider-work-orders"] });
+      queryClient.invalidateQueries({
+        queryKey: ["provider-work-orders-summary"],
+      });
     },
   });
 

@@ -26,7 +26,12 @@ import { PriorityBadge, StatusBadge } from "@/components/shared/status-badge";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import { apiFetch, ApiRequestError } from "@/lib/api-client";
 import { formatDate } from "@/lib/utils";
-import type { ServiceCategory, ServiceRequest, ServiceRequestStatus } from "@/types/api";
+import type {
+  ApiResponse,
+  ServiceCategory,
+  ServiceRequest,
+  ServiceRequestStatus,
+} from "@/types/api";
 
 export function AdminRequestsView() {
   const queryClient = useQueryClient();
@@ -49,8 +54,10 @@ export function AdminRequestsView() {
   if (priority !== "ALL") queryParams.set("priority", priority);
   if (categoryId !== "ALL") queryParams.set("categoryId", categoryId);
 
+  const requestsQueryKey = ["admin-requests", queryParams.toString()];
+
   const requestsQuery = useQuery({
-    queryKey: ["admin-requests", queryParams.toString()],
+    queryKey: requestsQueryKey,
     queryFn: () =>
       apiFetch<ServiceRequest[]>(
         `/service-requests?${queryParams.toString()}`,
@@ -74,17 +81,41 @@ export function AdminRequestsView() {
         method: "PATCH",
         body: { status: nextStatus },
       }),
+    onMutate: async ({ id, nextStatus }) => {
+      await queryClient.cancelQueries({ queryKey: ["admin-requests"] });
+      const prev =
+        queryClient.getQueryData<ApiResponse<ServiceRequest[]>>(
+          requestsQueryKey,
+        );
+      if (prev) {
+        queryClient.setQueryData<ApiResponse<ServiceRequest[]>>(
+          requestsQueryKey,
+          {
+            ...prev,
+            data: prev.data.map((req) =>
+              req.id === id ? { ...req, status: nextStatus } : req,
+            ),
+          },
+        );
+      }
+      return { prev };
+    },
     onSuccess: (_res, vars) => {
       toast.success(`Request marked ${vars.nextStatus.toLowerCase()}`);
-      queryClient.invalidateQueries({ queryKey: ["admin-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     },
-    onError: (err) => {
+    onError: (err, _vars, ctx) => {
+      if (ctx?.prev) {
+        queryClient.setQueryData(requestsQueryKey, ctx.prev);
+      }
       toast.error(
         err instanceof ApiRequestError
           ? err.message
           : "Failed to update request status",
       );
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-dashboard-stats"] });
     },
   });
 
