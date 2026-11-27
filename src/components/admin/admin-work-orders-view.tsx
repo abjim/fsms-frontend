@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCheck, Eye } from "lucide-react";
+import { ClipboardCheck, Eye, Receipt } from "lucide-react";
+import { GenerateInvoiceDialog } from "@/components/admin/generate-invoice-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,6 +35,7 @@ export function AdminWorkOrdersView() {
   const technicianId = getParam("technicianId", "ALL");
 
   const [selectedOrder, setSelectedOrder] = useState<WorkOrder | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<WorkOrder | null>(null);
 
   const queryParams = new URLSearchParams();
   queryParams.set("page", String(page));
@@ -123,15 +125,27 @@ export function AdminWorkOrdersView() {
       header: "Actions",
       className: "text-right",
       cell: (row) => (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setSelectedOrder(row)}
-        >
-          <Eye className="h-3.5 w-3.5" />
-          Inspect
-        </Button>
+        <div className="flex items-center justify-end gap-1.5">
+          {row.status === "COMPLETED" && !row.invoice ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setInvoiceOrder(row)}
+            >
+              <Receipt className="h-3.5 w-3.5" />
+              Invoice
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSelectedOrder(row)}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Inspect
+          </Button>
+        </div>
       ),
     },
   ];
@@ -257,6 +271,11 @@ export function AdminWorkOrdersView() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <GenerateInvoiceDialog
+        workOrder={invoiceOrder}
+        onClose={() => setInvoiceOrder(null)}
+      />
     </div>
   );
 }
