@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PriorityBadge, StatusBadge } from "@/components/shared/status-badge";
+import { ServiceReportForm } from "@/components/provider/service-report-form";
 import { apiFetch, ApiRequestError } from "@/lib/api-client";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import type { ApiResponse, WorkOrder, WorkOrderStatus } from "@/types/api";
@@ -221,8 +222,25 @@ export function WorkOrderDetailView({ workOrderId }: { workOrderId: string }) {
                     </span>
                   </div>
                 </div>
+                {order.serviceReport.customerSignatureUrl ? (
+                  <div className="pt-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#525E70]">
+                      Customer Sign-Off Attachment
+                    </p>
+                    <a
+                      href={order.serviceReport.customerSignatureUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-block text-xs font-medium text-[#1D4ED8] hover:underline break-all"
+                    >
+                      {order.serviceReport.customerSignatureUrl}
+                    </a>
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
+          ) : order.status !== "CANCELLED" ? (
+            <ServiceReportForm workOrderId={order.id} />
           ) : null}
         </div>
 
