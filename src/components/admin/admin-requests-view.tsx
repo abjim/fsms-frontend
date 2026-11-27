@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Eye, X } from "lucide-react";
+import { Check, Eye, UserPlus, X } from "lucide-react";
+import { DispatchTechnicianDialog } from "@/components/admin/dispatch-technician-dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +44,9 @@ export function AdminRequestsView() {
   const categoryId = getParam("categoryId", "ALL");
 
   const [detailRequest, setDetailRequest] = useState<ServiceRequest | null>(
+    null,
+  );
+  const [dispatchRequest, setDispatchRequest] = useState<ServiceRequest | null>(
     null,
   );
 
@@ -169,6 +173,9 @@ export function AdminRequestsView() {
       className: "text-right",
       cell: (row) => {
         const canTriage = row.status === "PENDING";
+        const canDispatch =
+          (row.status === "PENDING" || row.status === "APPROVED") &&
+          !row.workOrder;
         return (
           <div className="flex items-center justify-end gap-1.5">
             <Button
@@ -180,6 +187,17 @@ export function AdminRequestsView() {
               <Eye className="h-3.5 w-3.5" />
               View
             </Button>
+            {canDispatch ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="amber"
+                onClick={() => setDispatchRequest(row)}
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Dispatch
+              </Button>
+            ) : null}
             {canTriage ? (
               <>
                 <Button
@@ -339,6 +357,11 @@ export function AdminRequestsView() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <DispatchTechnicianDialog
+        request={dispatchRequest}
+        onClose={() => setDispatchRequest(null)}
+      />
     </div>
   );
 }
