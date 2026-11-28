@@ -23,17 +23,23 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { PageHeader } from "@/components/shared/page-header";
 import { SearchInput } from "@/components/shared/search-input";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { SslcommerzCheckoutPanel } from "@/components/customer/sslcommerz-checkout-panel";
 import { useUrlFilters } from "@/hooks/use-url-filters";
 import { apiFetch, ApiRequestError } from "@/lib/api-client";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { useCheckoutStore } from "@/store/checkout-store";
 import type { Invoice, PaymentInitiateResult } from "@/types/api";
 
 export function CustomerInvoicesView() {
   const { page, getParam, setParams, resetParams } = useUrlFilters();
   const searchTerm = getParam("searchTerm");
   const status = getParam("status", "ALL");
+  const setActiveSession = useCheckoutStore((s) => s.setActiveSession);
 
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(
+    null,
+  );
+  const [initiatingInvoice, setInitiatingInvoice] = useState<Invoice | null>(
     null,
   );
 
@@ -56,18 +62,30 @@ export function CustomerInvoicesView() {
   });
 
   const payMutation = useMutation({
-    mutationFn: (invoiceId: string) =>
-      apiFetch<PaymentInitiateResult>("/payments/initiate", {
+    mutationFn: (invoice: Invoice) => {
+      setInitiatingInvoice(invoice);
+      return apiFetch<PaymentInitiateResult>("/payments/initiate", {
         method: "POST",
-        body: { invoiceId },
-      }),
-    onSuccess: (res) => {
-      toast.success("Redirecting to SSLCommerz payment gateway...");
+        body: { invoiceId: invoice.id },
+      });
+    },
+    onSuccess: (res, invoice) => {
+      setActiveSession({
+        paymentId: res.data.paymentId,
+        transactionId: res.data.transactionId,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        amount: invoice.totalAmount,
+        gatewayUrl: res.data.gatewayUrl,
+      });
+      toast.success("Opening SSLCommerz payment gateway...");
       if (res.data.gatewayUrl) {
         window.open(res.data.gatewayUrl, "_blank", "noopener,noreferrer");
       }
+      setInitiatingInvoice(null);
     },
     onError: (err) => {
+      setInitiatingInvoice(null);
       toast.error(
         err instanceof ApiRequestError
           ? err.message
@@ -147,10 +165,10 @@ export function CustomerInvoicesView() {
               type="button"
               size="sm"
               disabled={payMutation.isPending}
-              onClick={() => payMutation.mutate(row.id)}
+              onClick={() => payMutation.mutate(row)}
             >
               <CreditCard className="h-3.5 w-3.5" />
-              Pay Now
+              {initiatingInvoice?.id === row.id ? "Starting..." : "Pay Now"}
             </Button>
           ) : null}
         </div>
@@ -166,6 +184,8 @@ export function CustomerInvoicesView() {
         title="Invoices & Billing"
         description="Inspect itemized labor and parts invoices and settle outstanding balances online via SSLCommerz."
       />
+
+      <SslcommerzCheckoutPanel />
 
       <div className="grid gap-3 rounded-xl border border-[#E4E2DC] bg-white p-4 sm:grid-cols-3">
         <SearchInput
@@ -279,7 +299,7 @@ export function CustomerInvoicesView() {
                     type="button"
                     size="sm"
                     disabled={payMutation.isPending}
-                    onClick={() => payMutation.mutate(invoiceDetail.id)}
+                    onClick={() => payMutation.mutate(invoiceDetail)}
                   >
                     <ExternalLink className="h-4 w-4" />
                     Proceed to SSLCommerz
