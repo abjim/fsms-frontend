@@ -14,6 +14,10 @@ import { contactSupportSchema } from "@/lib/validations";
 
 type ContactFormValues = z.infer<typeof contactSupportSchema>;
 
+function createTicketReference(): string {
+  return `DESK-${Math.floor(100000 + Math.random() * 900000)}`;
+}
+
 export function ContactForm() {
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
@@ -35,7 +39,7 @@ export function ContactForm() {
 
   const onSubmit = async (values: ContactFormValues) => {
     await new Promise((resolve) => setTimeout(resolve, 400));
-    const ticketRef = `DESK-${Date.now().toString().slice(-6)}`;
+    const ticketRef = createTicketReference();
     setSubmittedRef(ticketRef);
     toast.success(`Inquiry logged (${ticketRef}) for ${values.city} dispatch.`);
     reset();

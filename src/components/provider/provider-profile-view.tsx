@@ -38,15 +38,38 @@ export function ProviderProfileView() {
   const queryClient = useQueryClient();
   const { data: user, isLoading } = useAuthUser();
 
-  const [isAvailable, setIsAvailable] = useState(true);
-  const [slots, setSlots] = useState<DaySlotDraft[]>(() =>
-    WORK_WEEK_ORDER.map((day) => ({
-      dayOfWeek: day,
-      enabled: day !== 5,
-      startTime: "09:00",
-      endTime: "18:00",
-    })),
+  const [isAvailableDraft, setIsAvailableDraft] = useState<boolean | null>(
+    null,
   );
+  const [slotsDraft, setSlotsDraft] = useState<DaySlotDraft[] | null>(null);
+
+  const isAvailable =
+    isAvailableDraft ?? user?.technicianProfile?.isAvailable ?? true;
+
+  const derivedSlots: DaySlotDraft[] = (() => {
+    const avail = user?.technicianProfile?.availabilities;
+    if (!avail) {
+      return WORK_WEEK_ORDER.map((day) => ({
+        dayOfWeek: day,
+        enabled: day !== 5,
+        startTime: "09:00",
+        endTime: "18:00",
+      }));
+    }
+    const existingMap = new Map(avail.map((a) => [a.dayOfWeek, a]));
+    return WORK_WEEK_ORDER.map((day) => {
+      const found = existingMap.get(day);
+      return {
+        dayOfWeek: day,
+        enabled: Boolean(found),
+        startTime: found?.startTime ?? "09:00",
+        endTime: found?.endTime ?? "18:00",
+      };
+    });
+  })();
+
+  const slots = slotsDraft ?? derivedSlots;
+  const setSlots = setSlotsDraft;
 
   const profileForm = useForm<ProfileInput, unknown, ProfileOutput>({
     resolver: zodResolver(updateProfileSchema),
@@ -71,7 +94,6 @@ export function ProviderProfileView() {
   useEffect(() => {
     if (!user) return;
     const tp = user.technicianProfile;
-    setIsAvailable(tp?.isAvailable ?? true);
 
     profileForm.reset({
       name: user.name,
@@ -84,23 +106,6 @@ export function ProviderProfileView() {
       hourlyRate: tp?.hourlyRate ?? 0,
       bio: tp?.bio ?? "",
     });
-
-    if (tp?.availabilities) {
-      const existingMap = new Map(
-        tp.availabilities.map((a) => [a.dayOfWeek, a]),
-      );
-      setSlots(
-        WORK_WEEK_ORDER.map((day) => {
-          const found = existingMap.get(day);
-          return {
-            dayOfWeek: day,
-            enabled: Boolean(found),
-            startTime: found?.startTime ?? "09:00",
-            endTime: found?.endTime ?? "18:00",
-          };
-        }),
-      );
-    }
   }, [user, profileForm]);
 
   const statusMutation = useMutation({
@@ -111,10 +116,11 @@ export function ProviderProfileView() {
       }),
     onMutate: (nextVal) => {
       const prev = isAvailable;
-      setIsAvailable(nextVal);
+      setIsAvailableDraft(nextVal);
       return { prev };
     },
     onSuccess: (res) => {
+      setIsAvailableDraft(null);
       toast.success(
         res.data.isAvailable
           ? "Marked available for new dispatches"
@@ -123,7 +129,7 @@ export function ProviderProfileView() {
       queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     },
     onError: (err, _vars, ctx) => {
-      if (ctx) setIsAvailable(ctx.prev);
+      if (ctx) setIsAvailableDraft(ctx.prev);
       toast.error(
         err instanceof ApiRequestError
           ? err.message
@@ -141,6 +147,7 @@ export function ProviderProfileView() {
         body: payload,
       }),
     onSuccess: () => {
+      setSlotsDraft(null);
       toast.success("Weekly schedule updated");
       queryClient.invalidateQueries({ queryKey: ["auth", "session"] });
     },

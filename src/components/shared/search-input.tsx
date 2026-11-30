@@ -23,12 +23,11 @@ export function SearchInput({
   className,
   "aria-label": ariaLabel = "Search",
 }: SearchInputProps) {
-  const [localValue, setLocalValue] = useState(value);
-  const debouncedValue = useDebounce(localValue, delayMs);
-
-  useEffect(() => {
-    setLocalValue(value);
-  }, [value]);
+  const [draft, setDraft] = useState<{ base: string; text: string } | null>(
+    null,
+  );
+  const currentValue = draft && draft.base === value ? draft.text : value;
+  const debouncedValue = useDebounce(currentValue, delayMs);
 
   useEffect(() => {
     if (debouncedValue !== value) {
@@ -41,17 +40,17 @@ export function SearchInput({
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
       <Input
         type="search"
-        value={localValue}
-        onChange={(e) => setLocalValue(e.target.value)}
+        value={currentValue}
+        onChange={(e) => setDraft({ base: value, text: e.target.value })}
         placeholder={placeholder}
         aria-label={ariaLabel}
         className="pl-9 pr-8"
       />
-      {localValue ? (
+      {currentValue ? (
         <button
           type="button"
           onClick={() => {
-            setLocalValue("");
+            setDraft(null);
             onChange("");
           }}
           aria-label="Clear search"
