@@ -1,8 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
-import { Check, Eraser, ImagePlus, Loader2, Trash2, UploadCloud } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  Eraser,
+  ImagePlus,
+  Loader2,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,14 +20,62 @@ interface CloudinarySignatureUploadProps {
   onChange: (url: string) => void;
 }
 
+interface UploadStatusResponse {
+  success: boolean;
+  data?: {
+    configured: boolean;
+    mode: "cloudinary" | "local";
+    maxBytes: number;
+  };
+}
+
+interface UploadResultResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    secureUrl?: string;
+  };
+}
+
+const MAX_LOCAL_DATA_URL_BYTES = 120 * 1024;
+
+function compressImageToDataUrl(file: Blob): Promise<string | null> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      try {
+        const maxWidth = 640;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/webp", 0.8);
+        resolve(compressed.length <= MAX_LOCAL_DATA_URL_BYTES ? compressed : null);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(null);
+    };
+    img.src = objectUrl;
+  });
+}
+
 export function CloudinarySignatureUpload({
   value,
   onChange,
 }: CloudinarySignatureUploadProps) {
-  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
-  const cloudinaryEnabled = Boolean(cloudName && uploadPreset);
-
+  const [cloudinaryReady, setCloudinaryReady] = useState(false);
+  const [statusChecked, setStatusChecked] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [drawing, setDrawing] = useState(false);
@@ -28,46 +83,76 @@ export function CloudinarySignatureUpload({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const uploadToCloudinary = (file: Blob | File) => {
-    if (!cloudName || !uploadPreset) {
-      toast.info(
-        "Configure NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME and NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET to upload files, or paste an image URL below.",
-      );
-      return;
-    }
+  useEffect(() => {
+    let active = true;
+    fetch("/api/upload", { credentials: "include", cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<UploadStatusResponse>) : null))
+      .then((json) => {
+        if (!active) return;
+        setCloudinaryReady(Boolean(json?.data?.configured));
+      })
+      .catch(() => {
+        if (!active) return;
+        setCloudinaryReady(false);
+      })
+      .finally(() => {
+        if (active) setStatusChecked(true);
+      });
 
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const uploadViaServer = (file: Blob | File) => {
     setUploading(true);
-    setProgress(5);
+    setProgress(10);
 
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("upload_preset", uploadPreset);
-    formData.append("folder", "fsms-signatures");
 
     const xhr = new XMLHttpRequest();
-    xhr.open(
-      "POST",
-      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-    );
+    xhr.open("POST", "/api/upload");
+    xhr.withCredentials = true;
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {
-        const pct = Math.round((event.loaded / event.total) * 100);
+        const pct = Math.min(95, Math.round((event.loaded / event.total) * 100));
         setProgress(pct);
       }
     };
 
-    xhr.onload = () => {
+    xhr.onload = async () => {
       setUploading(false);
-      if (xhr.status >= 200 && xhr.status < 300) {
-        const res = JSON.parse(xhr.responseText) as { secure_url?: string };
-        if (res.secure_url) {
-          onChange(res.secure_url);
-          toast.success("Signature uploaded to Cloudinary");
-        }
-      } else {
-        toast.error("Cloudinary upload failed");
+      setProgress(100);
+
+      let parsed: UploadResultResponse | null = null;
+      try {
+        parsed = JSON.parse(xhr.responseText) as UploadResultResponse;
+      } catch {
+        parsed = null;
       }
+
+      if (xhr.status >= 200 && xhr.status < 300 && parsed?.data?.secureUrl) {
+        onChange(parsed.data.secureUrl);
+        toast.success("Signature uploaded to Cloudinary");
+        return;
+      }
+
+      if (xhr.status === 503) {
+        const fallbackDataUrl = await compressImageToDataUrl(file);
+        if (fallbackDataUrl) {
+          onChange(fallbackDataUrl);
+          toast.success("Signature attached locally (server Cloudinary keys not configured yet)");
+          return;
+        }
+        toast.error(
+          "Image is too large for inline storage. Add server Cloudinary env vars or paste an HTTPS URL.",
+        );
+        return;
+      }
+
+      toast.error(parsed?.message || "Image upload failed");
     };
 
     xhr.onerror = () => {
@@ -78,18 +163,34 @@ export function CloudinarySignatureUpload({
     xhr.send(formData);
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file (PNG, JPG, WebP)");
+
+    if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
+      toast.error("Please select a PNG, JPG, or WebP image");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       toast.error("Image must be smaller than 5 MB");
       return;
     }
-    uploadToCloudinary(file);
+
+    if (cloudinaryReady) {
+      uploadViaServer(file);
+      return;
+    }
+
+    const compressed = await compressImageToDataUrl(file);
+    if (compressed) {
+      onChange(compressed);
+      toast.success("Proof image compressed and attached to this report");
+    } else {
+      toast.error(
+        "Image exceeds inline size limit. Configure server Cloudinary credentials or paste an HTTPS image URL.",
+      );
+    }
   };
 
   const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -136,17 +237,31 @@ export function CloudinarySignatureUpload({
     setHasStrokes(false);
   };
 
-  const uploadDrawnSignature = () => {
+  const saveDrawnSignature = () => {
     const canvas = canvasRef.current;
     if (!canvas || !hasStrokes) {
       toast.error("Draw a customer signature first");
       return;
     }
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      uploadToCloudinary(blob);
-    }, "image/png");
+
+    if (cloudinaryReady) {
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        uploadViaServer(blob);
+      }, "image/png");
+      return;
+    }
+
+    const dataUrl = canvas.toDataURL("image/png");
+    if (dataUrl.length > MAX_LOCAL_DATA_URL_BYTES) {
+      toast.error("Drawn signature exceeds local capture size limit");
+      return;
+    }
+    onChange(dataUrl);
+    toast.success("Signature pad captured and attached");
   };
+
+  const isDataUrlPreview = value.startsWith("data:image/");
 
   return (
     <div className="space-y-3 rounded-xl border border-[#E4E2DC] bg-[#F8F7F4] p-4">
@@ -157,7 +272,7 @@ export function CloudinarySignatureUpload({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp"
           onChange={handleFileSelect}
           className="hidden"
         />
@@ -178,7 +293,7 @@ export function CloudinarySignatureUpload({
           <div className="flex items-center justify-between text-xs text-[#1D4ED8]">
             <span className="flex items-center gap-1.5">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Uploading to Cloudinary...
+              Uploading via secure server handler...
             </span>
             <span className="font-mono">{progress}%</span>
           </div>
@@ -204,7 +319,7 @@ export function CloudinarySignatureUpload({
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-mono text-[11px] text-[#525E70]">
-              {value}
+              {isDataUrlPreview ? "Inline signature PNG captured" : value}
             </span>
             <Button
               type="button"
@@ -241,28 +356,32 @@ export function CloudinarySignatureUpload({
                 <Eraser className="h-3.5 w-3.5" />
                 Clear Pad
               </Button>
-              {cloudinaryEnabled ? (
+              <div className="flex items-center gap-2">
+                {statusChecked ? (
+                  <span className="hidden sm:flex items-center gap-1 text-[11px] text-[#64748B]">
+                    <Check className="h-3 w-3 text-[#15803D]" />
+                    {cloudinaryReady
+                      ? "Cloudinary server upload active"
+                      : "Inline signature capture ready"}
+                  </span>
+                ) : null}
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
                   disabled={!hasStrokes || uploading}
-                  onClick={uploadDrawnSignature}
+                  onClick={saveDrawnSignature}
                 >
                   <UploadCloud className="h-3.5 w-3.5" />
-                  Upload Pad to Cloudinary
+                  {cloudinaryReady ? "Upload Pad to Cloudinary" : "Attach Drawn Signature"}
                 </Button>
-              ) : (
-                <span className="flex items-center gap-1 text-[11px] text-[#64748B]">
-                  <Check className="h-3 w-3 text-[#15803D]" />
-                  Add Cloudinary env vars for cloud storage or paste URL below
-                </span>
-              )}
+              </div>
             </div>
           </div>
 
           <Input
-            type="url"
+            type="text"
+            inputMode="url"
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Or paste hosted signature/photo URL (https://...)"

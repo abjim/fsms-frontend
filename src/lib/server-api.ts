@@ -1,5 +1,5 @@
 import { cacheLife } from "next/cache";
-import { BACKEND_BASE_URL } from "@/lib/constants";
+import { BACKEND_BASE_URL } from "@/lib/server-env";
 import type {
   ApiResponse,
   PaginationMeta,

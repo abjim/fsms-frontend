@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { BACKEND_BASE_URL } from "@/lib/constants";
+import { BACKEND_BASE_URL } from "@/lib/server-env";
 import { clearAuthCookies, COOKIE_NAMES, setAuthCookies } from "@/lib/cookies";
 import type { ApiResponse, User } from "@/types/api";
 

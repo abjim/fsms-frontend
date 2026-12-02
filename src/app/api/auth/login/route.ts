@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { BACKEND_BASE_URL } from "@/lib/constants";
+import { BACKEND_BASE_URL } from "@/lib/server-env";
 import {
   extractRefreshTokenFromHeaders,
   setAuthCookies,

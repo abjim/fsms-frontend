@@ -8,11 +8,6 @@ import type {
   WorkOrderStatus,
 } from "@/types/api";
 
-export const BACKEND_BASE_URL =
-  process.env.BACKEND_API_URL ||
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  "https://fsms-backend-beta.vercel.app";
-
 export const ROLE_DASHBOARD_HOME: Record<UserRole, string> = {
   CUSTOMER: "/dashboard",
   TECHNICIAN: "/provider",
@@ -24,7 +19,6 @@ export interface DemoAccountPreset {
   title: string;
   subtitle: string;
   email: string;
-  password: string;
 }
 
 export const DEMO_ACCOUNTS: DemoAccountPreset[] = [
@@ -33,21 +27,18 @@ export const DEMO_ACCOUNTS: DemoAccountPreset[] = [
     title: "Admin Dispatcher",
     subtitle: "Triage requests, assign technicians, invoice & audit logs",
     email: "admin@fsms.com",
-    password: "Admin@1234",
   },
   {
     role: "CUSTOMER",
     title: "Customer Account",
     subtitle: "Submit service tickets, track technicians & pay invoices",
     email: "customer@fsms.com",
-    password: "Customer@123",
   },
   {
     role: "TECHNICIAN",
     title: "Field Technician",
     subtitle: "Manage schedule, update job status & file service reports",
     email: "tech@fsms.com",
-    password: "Tech@1234",
   },
 ];
 

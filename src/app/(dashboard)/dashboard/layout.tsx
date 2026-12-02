@@ -3,22 +3,22 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getServerSession } from "@/lib/auth-server";
+import { fetchServerProfile } from "@/lib/auth-server";
 import { ROLE_DASHBOARD_HOME } from "@/lib/constants";
 
 async function CustomerGuard({ children }: { children: ReactNode }) {
-  const session = await getServerSession();
-  if (!session) {
+  const profile = await fetchServerProfile();
+  if (!profile || profile.status !== "ACTIVE") {
     redirect("/login?redirect=/dashboard");
   }
-  if (session.role !== "CUSTOMER") {
-    redirect(ROLE_DASHBOARD_HOME[session.role]);
+  if (profile.role !== "CUSTOMER") {
+    redirect(ROLE_DASHBOARD_HOME[profile.role]);
   }
   return (
     <DashboardShell
       role="CUSTOMER"
-      userName={session.name || "Customer"}
-      userEmail={session.email}
+      userName={profile.name || "Customer"}
+      userEmail={profile.email}
     >
       {children}
     </DashboardShell>

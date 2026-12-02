@@ -1,7 +1,8 @@
+import "server-only";
 import { decodeJwt } from "jose";
 import { cookies } from "next/headers";
 import { COOKIE_NAMES } from "@/lib/cookies";
-import { BACKEND_BASE_URL } from "@/lib/constants";
+import { BACKEND_BASE_URL } from "@/lib/server-env";
 import type { ApiResponse, User, UserRole } from "@/types/api";
 
 export interface DecodedTokenPayload {
@@ -49,18 +50,58 @@ export async function getServerSession(): Promise<{
   };
 }
 
+async function refreshServerAccessToken(refreshToken: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${BACKEND_BASE_URL}/api/v1/auth/refresh-token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `refreshToken=${encodeURIComponent(refreshToken)}`,
+      },
+      body: JSON.stringify({ refreshToken }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as ApiResponse<{ accessToken: string }>;
+    return json.data?.accessToken ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchServerProfile(): Promise<User | null> {
   const session = await getServerSession();
-  if (!session) return null;
+  const cookieStore = await cookies();
+  const refreshToken = cookieStore.get(COOKIE_NAMES.REFRESH_TOKEN)?.value;
+  let token = session?.token ?? null;
+
+  if (!token && refreshToken) {
+    token = await refreshServerAccessToken(refreshToken);
+  }
+  if (!token) return null;
 
   try {
-    const res = await fetch(`${BACKEND_BASE_URL}/api/v1/users/me`, {
+    let res = await fetch(`${BACKEND_BASE_URL}/api/v1/users/me`, {
       headers: {
-        Authorization: `Bearer ${session.token}`,
+        Authorization: `Bearer ${token}`,
         Accept: "application/json",
       },
       cache: "no-store",
     });
+
+    if (res.status === 401 && refreshToken) {
+      const nextToken = await refreshServerAccessToken(refreshToken);
+      if (nextToken) {
+        res = await fetch(`${BACKEND_BASE_URL}/api/v1/users/me`, {
+          headers: {
+            Authorization: `Bearer ${nextToken}`,
+            Accept: "application/json",
+          },
+          cache: "no-store",
+        });
+      }
+    }
+
     if (!res.ok) return null;
     const json = (await res.json()) as ApiResponse<User>;
     return json.data ?? null;

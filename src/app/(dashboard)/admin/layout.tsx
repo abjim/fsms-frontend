@@ -3,22 +3,22 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getServerSession } from "@/lib/auth-server";
+import { fetchServerProfile } from "@/lib/auth-server";
 import { ROLE_DASHBOARD_HOME } from "@/lib/constants";
 
 async function AdminGuard({ children }: { children: ReactNode }) {
-  const session = await getServerSession();
-  if (!session) {
+  const profile = await fetchServerProfile();
+  if (!profile || profile.status !== "ACTIVE") {
     redirect("/login?redirect=/admin");
   }
-  if (session.role !== "ADMIN") {
-    redirect(ROLE_DASHBOARD_HOME[session.role]);
+  if (profile.role !== "ADMIN") {
+    redirect(ROLE_DASHBOARD_HOME[profile.role]);
   }
   return (
     <DashboardShell
       role="ADMIN"
-      userName={session.name || "Admin"}
-      userEmail={session.email}
+      userName={profile.name || "Admin"}
+      userEmail={profile.email}
     >
       {children}
     </DashboardShell>

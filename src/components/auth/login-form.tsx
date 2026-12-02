@@ -66,7 +66,9 @@ export function LoginForm() {
       const requestedRedirect = searchParams.get("redirect");
       const fallbackTarget = ROLE_DASHBOARD_HOME[user.role];
       const safeRedirect =
-        requestedRedirect && requestedRedirect.startsWith("/")
+        requestedRedirect &&
+        requestedRedirect.startsWith("/") &&
+        !requestedRedirect.startsWith("//")
           ? requestedRedirect
           : fallbackTarget;
 
@@ -84,10 +86,34 @@ export function LoginForm() {
     const preset = DEMO_ACCOUNTS.find((a) => a.role === role);
     if (!preset) return;
     setValue("email", preset.email);
-    setValue("password", preset.password);
     setDemoLoadingRole(role);
     try {
-      await performLogin({ email: preset.email, password: preset.password });
+      const res = await apiFetch<{ user: AuthSessionUser }>("/auth/demo-login", {
+        method: "POST",
+        body: { role },
+        isAuthRoute: true,
+      });
+
+      const user = res.data.user;
+      queryClient.clear();
+      toast.success(`Welcome back, ${user.name}`);
+
+      const requestedRedirect = searchParams.get("redirect");
+      const fallbackTarget = ROLE_DASHBOARD_HOME[user.role];
+      const safeRedirect =
+        requestedRedirect &&
+        requestedRedirect.startsWith("/") &&
+        !requestedRedirect.startsWith("//")
+          ? requestedRedirect
+          : fallbackTarget;
+
+      router.replace(safeRedirect);
+    } catch (err) {
+      const msg =
+        err instanceof ApiRequestError
+          ? err.message
+          : "Unable to sign in with demo account. Please try again.";
+      toast.error(msg);
     } finally {
       setDemoLoadingRole(null);
     }
