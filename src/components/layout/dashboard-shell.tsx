@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -83,6 +84,7 @@ export function DashboardShell({
 }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const {
     sidebarCollapsed,
     mobileMenuOpen,
@@ -101,9 +103,9 @@ export function DashboardShell({
     } catch {
       // proceed with redirect even if request fails
     }
+    queryClient.clear();
     toast.success("Signed out");
-    router.push("/login");
-    router.refresh();
+    router.replace("/login");
   };
 
   const renderLinks = (compact: boolean) => (

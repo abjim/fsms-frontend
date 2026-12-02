@@ -204,6 +204,7 @@ export function AdminOverview() {
                     name="Tickets / Orders"
                     fill="#1D4ED8"
                     radius={[6, 6, 0, 0]}
+                    maxBarSize={64}
                   />
                 </BarChart>
               </ResponsiveContainer>

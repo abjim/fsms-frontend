@@ -57,18 +57,32 @@ export function ProviderEarningsView() {
   const completedOrders = orders.filter((o) => o.status === "COMPLETED");
 
   const totalHours = completedOrders.reduce(
-    (sum, o) => sum + (o.serviceReport?.laborHours ?? 0),
+    (sum, o) => sum + Number(o.serviceReport?.laborHours ?? 0),
     0,
   );
-  const totalEarnings = completedOrders.reduce((sum, o) => {
-    if (o.invoice?.totalAmount) return sum + o.invoice.laborCost;
-    const hrs = o.serviceReport?.laborHours ?? 0;
-    return sum + hrs * hourlyRate;
-  }, 0);
+
+  const getOrderEarned = (o: WorkOrder): number => {
+    if (typeof o.invoice?.laborCost === "number") {
+      return o.invoice.laborCost;
+    }
+    const hrs = Number(o.serviceReport?.laborHours ?? 0);
+    if (hrs > 0 && hourlyRate > 0) {
+      return hrs * hourlyRate;
+    }
+    if (typeof o.invoice?.totalAmount === "number") {
+      return o.invoice.totalAmount;
+    }
+    return 0;
+  };
+
+  const totalEarnings = completedOrders.reduce(
+    (sum, o) => sum + getOrderEarned(o),
+    0,
+  );
 
   const chartData = completedOrders.slice(0, 8).map((o) => {
-    const hours = o.serviceReport?.laborHours ?? 1;
-    const earned = o.invoice?.laborCost ?? hours * hourlyRate;
+    const hours = Number(o.serviceReport?.laborHours ?? 1);
+    const earned = getOrderEarned(o);
     return {
       label: formatDate(o.completedAt || o.scheduledDate),
       earnings: earned,
@@ -152,6 +166,7 @@ export function ProviderEarningsView() {
                       name="Earnings (BDT)"
                       fill="#1D4ED8"
                       radius={[6, 6, 0, 0]}
+                      maxBarSize={72}
                     />
                   </BarChart>
                 </ResponsiveContainer>

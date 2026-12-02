@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -36,6 +37,7 @@ const ROLE_ICON: Record<UserRole, typeof Shield> = {
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [demoLoadingRole, setDemoLoadingRole] = useState<UserRole | null>(null);
 
@@ -58,6 +60,7 @@ export function LoginForm() {
       });
 
       const user = res.data.user;
+      queryClient.clear();
       toast.success(`Welcome back, ${user.name}`);
 
       const requestedRedirect = searchParams.get("redirect");
@@ -67,8 +70,7 @@ export function LoginForm() {
           ? requestedRedirect
           : fallbackTarget;
 
-      router.push(safeRedirect);
-      router.refresh();
+      router.replace(safeRedirect);
     } catch (err) {
       const msg =
         err instanceof ApiRequestError
